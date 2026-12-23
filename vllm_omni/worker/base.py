@@ -163,6 +163,7 @@ class OmniGPUWorkerBase(GPUWorker):
         self._capture_auxiliary_graphs()
         super()._maybe_activate_jit_monitor()
 
+    # [学习] 启动第 11.4 步: 把模型放进显卡: 先搭空壳, 再填权重
     def load_model(self, *args, **kwargs):
         weight_transfer = self.vllm_config.weight_transfer_config
         is_merged_lora = weight_transfer is not None and weight_transfer.backend == "omni_lora_ipc"
@@ -405,6 +406,7 @@ class OmniGPUWorkerBase(GPUWorker):
         else:
             self.profiler.stop()
 
+    # [学习] 启动第 11.8 步: 量显存. 允许用的显存, 减去权重和运行时临时要用的, 剩下的都给 KV cache
     @torch.inference_mode()
     def determine_available_memory(self) -> int:
         """Device-level GPU memory profiling for the KV cache budget.

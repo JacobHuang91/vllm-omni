@@ -27,10 +27,12 @@ _CODEC = "vllm_omni.model_executor.models.qwen3_omni.codec_config"
 
 logger = init_logger(__name__)
 
+# [学习] 启动第 6.3 步找到的就是它. Qwen3-Omni 怎么分工: 三个阶段, 前一个的输出是后一个的输入
 QWEN3_OMNI_PIPELINE = PipelineConfig(
     model_type="qwen3_omni_moe",
     default_session_mode="turn",
     duplex_plugin="vllm_omni.model_executor.models.qwen3_omni.duplex.plugin.Qwen3OmniDuplexPlugin",
+    # [学习] 没有指定 --deploy-config 时, 用这份显卡设置
     default_deploy_config_name="qwen3_omni_moe.yaml",
     model_arch="Qwen3OmniMoeForConditionalGeneration",
     endpoint_restrictions=(
@@ -40,6 +42,7 @@ QWEN3_OMNI_PIPELINE = PipelineConfig(
         ),
     ),
     stages=(
+        # [学习] 阶段 0, Thinker: 听懂和看懂, 写出文字
         StagePipelineConfig(
             stage_id=0,
             model_stage="thinker",
@@ -61,6 +64,7 @@ QWEN3_OMNI_PIPELINE = PipelineConfig(
             supports_resumable_speech=True,
             sampling_constraints={"detokenize": True},
         ),
+        # [学习] 阶段 1, Talker: 把文字变成声音编码. input_sources=(0,) 表示接在阶段 0 后面
         StagePipelineConfig(
             stage_id=1,
             model_stage="talker",
@@ -88,6 +92,7 @@ QWEN3_OMNI_PIPELINE = PipelineConfig(
             # fail the request instead of resuming it from frame 0.
             recompute_preemption="fail",
         ),
+        # [学习] 阶段 2, Code2Wav: 把声音编码变成能播放的声音
         StagePipelineConfig(
             stage_id=2,
             model_stage="code2wav",
@@ -114,6 +119,7 @@ QWEN3_OMNI_RESUMABLE_PIPELINE = replace(
     stages=tuple(replace(stage, supports_native_mrv2_data_plane=False) for stage in QWEN3_OMNI_PIPELINE.stages),
 )
 
+# [学习] 另一套分工: 只有 Thinker, 只输出文字
 QWEN3_OMNI_THINKER_ONLY_PIPELINE = PipelineConfig(
     model_type="qwen3_omni_moe_thinker_only",
     model_arch="Qwen3OmniMoeForConditionalGeneration",
@@ -135,6 +141,7 @@ QWEN3_OMNI_THINKER_ONLY_PIPELINE = PipelineConfig(
 )
 
 
+# [学习] 启动第 6.3 步: 给 Qwen3-Omni 选一套分工. 默认是三个阶段
 @pipeline_cfg_resolver(config_type=(Qwen3OmniMoeConfig, Qwen3OmniMoeThinkerConfig))
 def resolve_qwen3_omni_pipeline(
     hf_config: Qwen3OmniMoeConfig | Qwen3OmniMoeThinkerConfig,
@@ -152,8 +159,10 @@ def resolve_qwen3_omni_pipeline(
     else:
         enable_audio_output = getattr(hf_config, "enable_audio_output", True)
     # If we have a config and it explicitly disabled audio output, load thinker only
+    # [学习] 模型不出声音 (如 Captioner): 只用 Thinker 一个阶段
     if not enable_audio_output:
         return QWEN3_OMNI_THINKER_ONLY_PIPELINE
+    # [学习] 普通的 Qwen3-Omni 走这里: Thinker, Talker, Code2Wav 三个阶段
     return QWEN3_OMNI_PIPELINE
 
 

@@ -322,6 +322,7 @@ class StageEngineCoreProc(EngineCoreProc):
         if update_fn is not None:
             update_fn(dit_load)
 
+    # [学习] 启动第 11 步: 新进程从这里开始运行. 先加载模型, 再一直等请求
     @staticmethod
     def run_stage_core(
         *args: Any,
@@ -439,6 +440,7 @@ class StageEngineCoreProc(EngineCoreProc):
             if omni_parallel_stage_init:
                 _install_phase_locks(kwargs, local_dp_rank)
 
+            # [学习] 启动第 11.1 步: 加载模型, 量显存, 分 KV cache, 预热都在这一句里. 做完就是第 12 步, 报告 READY
             engine_core = StageEngineCoreProc(
                 *args,
                 engine_index=dp_rank,
@@ -481,6 +483,7 @@ class StageEngineCoreProc(EngineCoreProc):
             signal.signal(signal.SIGTERM, signal_handler)
             signal.signal(signal.SIGINT, signal_handler)
 
+            # [学习] 启动第 12.2 步: 准备好了. 从现在起一直循环: 有请求就算, 没有就等
             engine_core.run_busy_loop()
 
         except SystemExit:

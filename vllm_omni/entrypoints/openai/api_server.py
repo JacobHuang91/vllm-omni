@@ -290,6 +290,7 @@ profiler_router = APIRouter()
 # Server entry points
 
 
+# [学习] 启动第 3 步: 占好端口, 再启动引擎和网页服务器
 async def omni_run_server(args, **uvicorn_kwargs) -> None:
     """Run a single-worker API server.
 
@@ -306,6 +307,7 @@ async def omni_run_server(args, **uvicorn_kwargs) -> None:
     # Add process-specific prefix to stdout and stderr.
     decorate_logs("APIServer", skip_if_decorated=True)
 
+    # [学习] 启动第 3.1 步: 占住端口 (如 8091), 但这时还不接受请求
     listen_address, sock = setup_openai_server(args, reuse_port=False)
 
     # Unified use of omni_run_server_worker, AsyncOmni automatically handles LLM and Diffusion models
@@ -406,6 +408,7 @@ def _limit_api_server_torch_threads() -> None:
         torch.set_num_threads(min(limit, torch.get_num_threads()))
 
 
+# [学习] 启动第 4 步: 启动的主线. 先准备好引擎 (最花时间), 再开始接受请求
 async def omni_run_server_worker(
     listen_address: str,
     sock: socket.socket,
@@ -441,6 +444,7 @@ async def omni_run_server_worker(
         uvicorn_kwargs["ws_per_message_deflate"] = False
 
     async with (
+        # [学习] 加载模型. 三个阶段都好了, 才会继续往下走
         build_async_omni(
             args,
             client_config=client_config,
@@ -460,6 +464,7 @@ async def omni_run_server_worker(
                 supported_tasks = ("generate",)
 
         # OMNI: Pass supported_tasks to build_app (required by upstream vLLM)
+        # [学习] 启动第 14.1 步: 创建网页服务器, 这时还没有开门
         app = build_openai_app(args, supported_tasks)
         provider = getattr(getattr(engine_client, "engine", None), "tracer_provider", None)
         if provider is not None:
@@ -510,6 +515,7 @@ async def omni_run_server_worker(
         # that understand the multi-stage orchestrator lifecycle.
         _register_omni_exception_handlers(app)
 
+        # [学习] 启动第 14.2 步: 准备好各个接口要用的东西, 如聊天和实时对话
         await omni_init_app_state(engine_client, app.state, args)
 
         # Complete the configured video request before serve_http can expose
@@ -664,6 +670,7 @@ async def omni_run_server_worker(
 
             uvicorn_kwargs.setdefault("ws_max_size", MAX_PAYLOAD_BYTES)
 
+        # [学习] 启动第 14.3 步: 开门, 从现在起接受请求
         shutdown_task = await serve_http(
             _TimestampMiddleware(app),
             sock=sock,
@@ -702,6 +709,7 @@ async def omni_run_server_worker(
                 serving_transcription.shutdown()
 
 
+# [学习] 启动第 5 步: 准备引擎. 自己只包了一层: 负责启动, 退出时负责清理, 真正的工作在下面那个函数里
 @asynccontextmanager
 async def build_async_omni(
     args: TrackingNamespace,
@@ -744,6 +752,7 @@ async def build_async_omni(
         yield async_omni
 
 
+# [学习] 启动第 5.2 步: 看部署配置里的 session_mode. Qwen3-Omni 默认是 turn, 所以返回 False
 def _should_serve_duplex(model: str, kwargs: dict[str, Any]) -> bool:
     """Select the serving engine without changing the model's duplex capability."""
     from vllm_omni.config.config_factory import StageConfigFactory
@@ -777,6 +786,7 @@ def _should_serve_duplex(model: str, kwargs: dict[str, Any]) -> bool:
     return session_mode == "duplex"
 
 
+# [学习] 启动第 5.1 步: 先认出是什么模型 (第 6 步), 再创建 AsyncOmni (第 7 步)
 @asynccontextmanager
 async def build_async_omni_from_stage_config(
     args: TrackingNamespace,
@@ -846,6 +856,7 @@ async def build_async_omni_from_stage_config(
         if client_config is not None:
             kwargs["client_config"] = client_config
         backend_as_process = kwargs.pop("duplex_engine_backend_as_process", False)
+        # [学习] 启动第 6 步从这里进去: _should_serve_duplex 里面会调用 get_pipeline_config, 认出是 Qwen
         if _should_serve_duplex(model, kwargs):
             if backend_as_process:
                 kwargs["duplex_engine_backend_as_process"] = True
@@ -853,6 +864,7 @@ async def build_async_omni_from_stage_config(
         else:
             if backend_as_process:
                 raise ValueError("--duplex-engine-backend-as-process requires a session_mode: duplex deployment")
+            # [学习] 启动第 7 步: Qwen3-Omni 默认走这里. 创建 AsyncOmni 时会下载模型并启动三个阶段
             async_omni = AsyncOmni(model=model, **kwargs)
 
         # # Don't keep the dummy data in memory
@@ -1133,6 +1145,7 @@ async def omni_init_app_state(
         request_logger = None
 
     base_model_paths = [BaseModelPath(name=name, model_path=args.model) for name in served_model_names]
+    # [学习] 实时对话的处理器, VAD 从这里开始. 小模型等到第一次用时才加载
     state.openai_realtime_handler = OpenAIRealtimeHandler.from_engine_client(engine_client)
     state.engine_client = engine_client
     state.log_stats = not args.disable_log_stats
@@ -1607,6 +1620,7 @@ def _validate_chat_completion_raw_body(raw_body: dict[str, Any]) -> None:
         HTTPStatus.INTERNAL_SERVER_ERROR.value: {"model": ErrorResponse},
     },
 )
+# [学习] 一问一答的接口: 收到文字、图片、声音或视频, 返回文字和声音
 @with_cancellation
 @load_aware_call
 async def create_chat_completion(request: OmniChatCompletionRequest, raw_request: Request):
@@ -2129,6 +2143,7 @@ async def streaming_video_output(websocket: WebSocket):
     await handler.handle_session(websocket)
 
 
+# [学习] 实时对话的入口: 每个客户端连上来, 就进来一次
 @router.websocket("/v1/realtime")
 async def realtime_websocket(websocket: WebSocket):
     """WebSocket endpoint for OpenAI-style realtime interactions."""
@@ -2331,6 +2346,7 @@ async def rollout_session_status(session_id: str, request: Request):
 # Health and Model endpoints for diffusion mode
 
 
+# [学习] 看服务器启动好了没有, 是否还正常
 @router.get("/health")
 async def health(raw_request: Request) -> JSONResponse:
     """Health check endpoint that works for both LLM and diffusion modes.

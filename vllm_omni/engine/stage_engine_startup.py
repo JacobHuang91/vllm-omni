@@ -1206,6 +1206,7 @@ class LocalReplicaStartupError(RuntimeError):
     """A colocated EngineCore process exited during its readiness handshake."""
 
 
+# [学习] 启动第 10.2 步: 开进程, 然后等它报告 READY
 @contextlib.contextmanager
 def launch_stage_replica(
     vllm_config: VllmConfig,
@@ -1318,6 +1319,7 @@ def launch_stage_replica(
             engine_launch.watched_frontend_processes = watched_frontend_processes
         stage_label = f"LLM stage-{stage_id} replica-{replica_id}"
         try:
+            # [学习] 启动第 12.1 步: 在这里等这个阶段的 READY. 太久没好会报超时
             wait_for_engine_startup_with_deadline(
                 handshake_socket,
                 engines_to_handshake,

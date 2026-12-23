@@ -175,6 +175,7 @@ class OmniBase(PDDisaggregationMixin):
         resolved_model = model or args_model
         return cls(model=resolved_model, **explicit_kwargs)
 
+    # [学习] 启动第 7.3 步: 最上面的父类, 真正做事的地方: 先下载模型, 再创建引擎
     def __init__(
         self,
         model: str,
@@ -206,6 +207,7 @@ class OmniBase(PDDisaggregationMixin):
 
         if "log_requests" in kwargs:
             raise TypeError("`log_requests` has been removed in Omni/AsyncOmni. Use `log_stats`.")
+        # [学习] 启动第 7.4 步: 下载全部模型文件. 已经下载过就直接用硬盘上的
         model = omni_snapshot_download(model, revision=kwargs.get("revision"))
         self._initialize_output_state()
         self.model = model
@@ -225,6 +227,7 @@ class OmniBase(PDDisaggregationMixin):
         self.transfer_metrics = OmniTransferMetrics(model_name=model, log_stats=log_stats)
         self.prom_metrics = OmniPrometheusMetrics(model_name=model, log_stats=log_stats)
         st = time.time()
+        # [学习] 启动第 7.5 步: 创建引擎 (第 8 步). 三个阶段都好了, 这一句才会结束
         self.engine = self._create_engine(
             model=model,
             init_timeout=init_timeout,

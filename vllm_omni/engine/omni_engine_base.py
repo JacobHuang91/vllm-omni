@@ -162,6 +162,7 @@ class OmniEngineBase:
     _watermark_config: WatermarkConfig | None = None
     _weight_sharing_config: WeightSharingConfig | None = None
 
+    # [学习] 启动第 8.1 步: 引擎的准备工作都在这里: 找到设置, 再启动 Orchestrator 线程
     def __init__(
         self,
         model: str,
@@ -258,6 +259,7 @@ class OmniEngineBase:
         # restriction path below loads the top-level HF config via vLLM's
         # ``get_config``, which needs a real bool, so collapse ``None`` to the
         # default ``False`` here (#5495).
+        # [学习] 启动第 8.2 步: 再找一次 pipeline. 第 6 步找到的只用来选引擎, 没有传过来
         pipeline_config = StageConfigFactory.get_pipeline_config(
             model=model,
             trust_remote_code=bool(trust_remote_code),
@@ -307,6 +309,7 @@ class OmniEngineBase:
         # the merge rule lives in with_trust_remote_code_override.
         kwargs = with_trust_remote_code_override(kwargs, trust_remote_code)
         self._config_resolution: OmniConfigResolution | None = None
+        # [学习] 启动第 8.3 步: 得到三个阶段的完整设置. pipeline 没有传进去, 里面会用 model 再找一次, 再和部署 yaml 合起来
         self.config_path, self.stage_configs = self._resolve_stage_configs(
             model,
             kwargs,
@@ -394,6 +397,7 @@ class OmniEngineBase:
         startup_future: concurrent.futures.Future = concurrent.futures.Future()
 
         self.tracer_provider = create_tracer_provider(otlp_traces_endpoint)
+        # [学习] 启动第 9 步: 开一个 Orchestrator 线程, 由它启动三个阶段
         self.orchestrator_thread = threading.Thread(
             target=self._bootstrap_orchestrator,
             args=(
@@ -404,6 +408,7 @@ class OmniEngineBase:
             name="orchestrator",
         )
         self.orchestrator_thread.start()
+        # [学习] 启动第 9.1 步: 主线程停在这里, 等三个阶段都好了
         self._wait_for_orchestrator_init(startup_future, startup_timeout)
         self._correlated_rpc_client = CorrelatedRpcClient(
             self.request_queue.sync_q,
@@ -526,6 +531,7 @@ class OmniEngineBase:
         ]
         self.supported_tasks = _derive_supported_tasks(self.stage_configs)
 
+    # [学习] 启动第 9.2 步: Orchestrator 线程从这里开始. 它做的事: 先启动三个阶段, 再一直转发请求
     def _bootstrap_orchestrator(
         self,
         stage_init_timeout: int,
@@ -537,6 +543,7 @@ class OmniEngineBase:
         asyncio.set_event_loop(loop)
 
         async def _run_orchestrator() -> None:
+            # [学习] 启动第 9.3 步: 启动三个阶段, 全部好了才往下走
             self._initialize_stages(stage_init_timeout)
             if self._weight_sharing_config is not None:
                 await self._runtime.initialize_shared(self._weight_sharing_config)
@@ -567,12 +574,15 @@ class OmniEngineBase:
             if self._weight_sharing_config is not None:
                 orchestrator.weight_sharing = self._runtime.sharing
             await orchestrator.publish_stage_post_warmup_memory()
+            # [学习] 启动第 13 步: 告诉主线程, 三个阶段都好了
             if not startup_future.done():
                 startup_future.set_result(asyncio.get_running_loop())
+            # [学习] 启动第 13.1 步: 从现在起一直转发请求, 直到服务器停下
             await orchestrator.run()
 
         try:
             loop.run_until_complete(_run_orchestrator())
+        # [学习] 任何一个阶段失败都会到这里, 主线程会收到错误, 整个启动失败
         except Exception as e:
             if not startup_future.done():
                 wrapped = RuntimeError(f"Orchestrator initialization failed: {e}")
@@ -618,6 +628,7 @@ class OmniEngineBase:
         """Construct this engine's orchestrator (runs on the orchestrator thread after stage init)."""
         raise NotImplementedError
 
+    # [学习] 主线程在这里等. 太久没好会报超时
     def _wait_for_orchestrator_init(self, startup_future: concurrent.futures.Future, startup_timeout: int) -> None:
         """
         Wait for orchestrator startup future to return ready. Raises exception on any failures to the init process.

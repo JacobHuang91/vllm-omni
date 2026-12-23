@@ -384,6 +384,7 @@ class StageConfigFactory:
             return None
         return matched
 
+    # [学习] 启动第 6 步: 从模型名认出这是什么模型, 找到它分成哪几个阶段
     @classmethod
     def get_pipeline_config(
         cls,
@@ -395,6 +396,7 @@ class StageConfigFactory:
         revision: str | None = None,
     ) -> PipelineConfig | None:
         """Resolve the PipelineConfig for a model path/name."""
+        # [学习] 读模型的 config.json. Qwen3-Omni 得到的是 qwen3_omni_moe
         model_type = cls.try_infer_model_type(model=model, trust_remote_code=trust_remote_code, revision=revision)
         hf_config = cls.get_hf_config(model=model, trust_remote_code=trust_remote_code, revision=revision)
 
@@ -416,6 +418,7 @@ class StageConfigFactory:
             return deploy_config_pipe
 
         # Pipeline isn't set in the yaml spec, so we need infer it ourselves.
+        # [学习] 拿这个名字去 pipeline_registry.py 里查表 (第 6.1 步)
         if model_type and model_type in OMNI_PIPELINES:
             pipeline_cfg = resolve_pipeline_config(
                 model_type,

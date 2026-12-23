@@ -134,9 +134,11 @@ class AsyncOmni(AsyncOmniBase, EngineClient):
     _idle_error: BaseException | None = None
     _idle_closed: bool = False
 
+    # [学习] 启动第 8 步从这里进去: 父类 OmniBase 会调用它. AsyncOmni 选的引擎是 AsyncOmniEngine
     def _create_engine(self, **engine_kwargs: Any) -> AsyncOmniEngine:
         return AsyncOmniEngine(**engine_kwargs)
 
+    # [学习] 启动第 7.1 步: 自己不下载模型, 先让父类 AsyncOmniBase 去做
     def __init__(self, model: str = "", *args: Any, **kwargs: Any) -> None:
         tts_max_instructions_length = kwargs.get("tts_max_instructions_length", None)
         AsyncOmniBase.__init__(self, *args, model=model, **kwargs)

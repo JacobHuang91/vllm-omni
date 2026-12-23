@@ -308,6 +308,7 @@ class Qwen3OmniMoeForConditionalGeneration(
         # axis, so MRv2 may replay decode in FULL graphs and return them too.
         self.supports_mrv2_full_graph_aux_outputs = self._returns_tuple
 
+        # [学习] 启动第 11.5 步: 搭空壳. 三个进程用同一个类, 每个进程只搭自己那一部分网络
         if self.model_stage == "thinker":
             spec_config = vllm_config.speculative_config
             if spec_config is not None:
@@ -380,6 +381,7 @@ class Qwen3OmniMoeForConditionalGeneration(
                 device=self._module_device(self.thinker),
                 dtype=torch.long,
             )
+        # [学习] Talker 进程走这里
         elif self.model_stage == "talker":
             # forward returns a tensor; multimodal outputs are attached after replay.
             self.mrv2_forward_returns_tensor = True
@@ -484,6 +486,7 @@ class Qwen3OmniMoeForConditionalGeneration(
                 ("embed", "cached_decode"),
             }
 
+        # [学习] Code2Wav 进程走这里
         elif self.model_stage == "code2wav":
             multimodal_config.skip_mm_profiling = True
             self.enable_update_additional_information = True
@@ -2274,6 +2277,7 @@ class Qwen3OmniMoeForConditionalGeneration(
             else:
                 self._code2wav_capture_pending = True
 
+    # [学习] 启动第 11.6 步: 填权重. 从模型文件里挑出自己这个阶段的数字
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
         """Stream weights into the active component of the omni model."""
         loaded_weights = set()
@@ -2283,6 +2287,7 @@ class Qwen3OmniMoeForConditionalGeneration(
 
         def stage_weights(prefix: str) -> Iterable[tuple[str, torch.Tensor]]:
             for name, weight in weights:
+                # [学习] 名字以自己开头的才要, 比如 Thinker 只要 thinker. 开头的
                 if name.startswith(prefix):
                     yield name, weight
                 elif first_frame_decoder is not None and name.startswith("code2wav."):
@@ -2292,6 +2297,7 @@ class Qwen3OmniMoeForConditionalGeneration(
                 elif not name.startswith(known_prefixes):
                     logger.warning(f"Unknown weight prefix: {name}")
 
+        # [学习] 这个进程是哪个阶段, 就只填哪个阶段
         if self.thinker:
             thinker_loaded = self.thinker.load_weights(stage_weights("thinker."))
             thinker_loaded = add_prefix_to_loaded_weights(thinker_loaded, "thinker")

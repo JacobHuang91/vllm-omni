@@ -194,6 +194,7 @@ logger = init_logger(__name__)
 PipelineResolverFunc: TypeAlias = Callable[[PretrainedConfig | None], PipelineConfig | None]
 
 # --- Multi-stage omni pipelines (LLM-centric; audio / video I/O) ---
+# [学习] 一张总表: 左边是模型类型, 右边是它的 pipeline. 每个支持的模型都要在这里登记
 OMNI_PIPELINES: dict[str, PipelineConfig | PipelineResolverFunc] = {
     "abot_world": ABOT_WORLD_PIPELINE,
     "ace_music_v1_flash": ACE_MUSIC_V1_FLASH_PIPELINE,
@@ -310,6 +311,7 @@ OMNI_PIPELINES: dict[str, PipelineConfig | PipelineResolverFunc] = {
     # checkpoint now infers `qwen2_5_omni_thinker`; alias the full pipeline.
     "qwen2_5_omni_thinker": QWEN2_5_OMNI_PIPELINE,
     "qwen2_5_omni_thinker_only": QWEN2_5_OMNI_THINKER_ONLY_PIPELINE,
+    # [学习] 启动第 6.2 步: Qwen3-Omni 登记在这里. 右边是一个函数, 在 qwen3_omni/pipeline.py 里
     "qwen3_omni_moe": resolve_qwen3_omni_pipeline,
     "qwen3_omni_moe_resumable": QWEN3_OMNI_RESUMABLE_PIPELINE,
     # Same upstream thinker unwrap applies to Qwen3-Omni-MoE checkpoints.
@@ -353,6 +355,7 @@ def register_pipeline(pipeline: PipelineConfig | PipelineResolverFunc, model_typ
     OMNI_PIPELINES[model_type] = pipeline
 
 
+# [学习] 启动第 6.1 步: 拿模型类型查上面那张表
 def resolve_pipeline_config(
     model_type: str,
     hf_config: PretrainedConfig | None = None,
@@ -362,4 +365,5 @@ def resolve_pipeline_config(
         logger.warning("Model type %s is not registered to OMNI_PIPELINES", model_type)
         return None
     pipeline = OMNI_PIPELINES[model_type]
+    # [学习] 查到的是函数就运行它. Qwen3-Omni 走这里, 进入 resolve_qwen3_omni_pipeline (第 6.3 步)
     return pipeline(hf_config) if callable(pipeline) else pipeline

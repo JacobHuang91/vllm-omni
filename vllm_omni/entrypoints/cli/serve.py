@@ -161,6 +161,7 @@ def _ensure_vllm_platform():
             )
 
 
+# [学习] serve 命令: 启动一个一直运行的服务器
 class OmniServeCommand(CLISubcommand):
     """The `serve` subcommand for the vLLM CLI."""
 
@@ -169,6 +170,7 @@ class OmniServeCommand(CLISubcommand):
     # flag to its real ``dest`` via the parser's action table.
     _parser: TrackingArgumentParser
 
+    # [学习] 启动第 2 步: serve 命令从这里开始. main.py 里的 args.dispatch_function(args) 调用的就是它
     @staticmethod
     def cmd(args: TrackingNamespace) -> None:
         mark_serve_cli_args(args)
@@ -178,6 +180,7 @@ class OmniServeCommand(CLISubcommand):
 
         # If model is specified in CLI (as positional arg), it takes precedence
         if hasattr(args, "model_tag") and args.model_tag is not None:
+            # [学习] 命令里的模型名, 比如 Qwen/Qwen3-Omni-30B-A3B-Instruct
             args.model = args.model_tag
 
         # Argument converters can run more than once in the tracking parser.
@@ -200,6 +203,7 @@ class OmniServeCommand(CLISubcommand):
         elif (getattr(args, "api_server_count", None) or 1) > 1:
             run_multi_api_server_omni(args)
         else:
+            # [学习] 启动第 2.1 步: 普通情况走这里: 一个网页服务器. 会一直运行到你停掉它
             uvloop.run(omni_run_server(args))
 
     def validate(self, args: argparse.Namespace) -> None:

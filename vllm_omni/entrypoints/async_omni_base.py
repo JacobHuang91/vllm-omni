@@ -117,6 +117,7 @@ def _log_interaction_error_handler_failure(task: asyncio.Future) -> None:
 class AsyncOmniBase(OmniBase):
     """Shared asyncio foundation of the async entrypoints (see module docstring)."""
 
+    # [学习] 启动第 7.2 步: 也不下载, 再往上交给父类 OmniBase
     def __init__(self, *args: Any, model: str = "", **kwargs: Any) -> None:
         OmniBase.__init__(self, model=model, **kwargs)
         self._initialize_async_frontend()

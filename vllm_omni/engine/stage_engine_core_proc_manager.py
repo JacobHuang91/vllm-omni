@@ -45,6 +45,7 @@ logger = init_logger(__name__)
 set_device_control_env_var = None
 
 
+# [学习] 启动第 10.3 步: 管理一个阶段的进程: 负责打开和关闭
 class StageEngineCoreProcManager(CoreEngineProcManager):
     """Spawn :class:`StageEngineCoreProc` subprocesses with omni kwargs.
 
@@ -128,6 +129,7 @@ class StageEngineCoreProcManager(CoreEngineProcManager):
 
             local_dp_ranks.append(local_index)
             self.processes.append(
+                # [学习] 启动第 10.4 步: 给这个阶段开一个新进程. 新进程从 run_stage_core 开始运行
                 context.Process(
                     target=StageEngineCoreProc.run_stage_core,
                     name=(

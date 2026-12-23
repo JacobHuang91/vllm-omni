@@ -42,6 +42,7 @@ class SemanticVADUnavailableError(ServerVADUnavailableError):
     """Smart Turn could not be loaded; a subclass so server-VAD handlers still catch it."""
 
 
+# [学习] 只听最近 8 秒, 不够就在前面补 0, 让说话的结尾总是在最后
 def smart_turn_window(audio: np.ndarray) -> np.ndarray:
     """The model's input window: the last 8 s, zero-padded at the *beginning*.
 
@@ -111,6 +112,7 @@ class SmartTurnBackend:
         output = self._session.run(None, {"input_features": features})
         return float(np.asarray(output[0]).reshape(-1)[0])
 
+    # [学习] 输入这一轮的声音, 输出 "说完了" 的概率 (0 到 1)
     def predict(self, audio: np.ndarray) -> float:
         """Probability that the turn ending at the end of ``audio`` (16 kHz) is complete."""
         # ONNX Runtime permits concurrent Run calls on one CPU session, and the

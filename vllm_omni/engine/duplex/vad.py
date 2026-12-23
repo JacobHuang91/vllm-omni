@@ -52,6 +52,7 @@ class ServerVADUnavailableError(RuntimeError):
     pass
 
 
+# [学习] 判断的四个数字. 声音够长才算开始, 安静够久才算停下
 @dataclass(frozen=True, slots=True)
 class SileroVADConfig:
     threshold: float = 0.5
@@ -163,6 +164,7 @@ class _SileroVADState:
     context: np.ndarray
 
 
+# [学习] 调用 Silero 模型. 所有用户共用这一个模型, 每个用户自己的状态从外面传进来
 class SileroVADBackend:
     """Shared ONNX Runtime Silero v6.2 detector running on CPU."""
 
@@ -240,6 +242,7 @@ class SileroVADBackend:
         )
         # ONNX Runtime permits concurrent Run calls on one CPU session. Stream
         # state is explicit, so independent sessions can safely share this one.
+        # [学习] 整个文件里真正运行 ONNX 模型的地方: 输入 32 毫秒的声音, 输出是人声的概率
         output = self._session.run(
             None,
             {
@@ -374,6 +377,7 @@ class SileroVADBackendProvider:
 # --------------------------------------------------------------------------- #
 
 
+# [学习] 每个用户一个. 模型只给分数, 这个类负责把分数变成 "开始说话" 和 "停下"
 class SileroStreamingVAD:
     _SAMPLE_RATE_HZ = _SAMPLE_RATE_HZ
     _WINDOW_SAMPLES = _FRAME_SAMPLES
@@ -395,10 +399,14 @@ class SileroStreamingVAD:
         self._clear_stream_state()
 
     def _clear_stream_state(self) -> None:
+        # [学习] 还不够一格 (512 个采样点) 的声音, 留到下次再算
         self._pending = np.empty(0, dtype=np.float32)
+        # [学习] 现在是不是正在说话. 整个判断只有这两种状态
         self._speech_active = False
+        # [学习] 连续多久像人声了 (用来确认开始)
         self._candidate_samples = 0
         self._candidate_start_sample: int | None = None
+        # [学习] 安静多久了 (用来确认停下)
         self._silence_samples = 0
         self._processed_samples = 0
         self._stream_start_ms = 0
@@ -529,6 +537,7 @@ class SileroStreamingVAD:
     def process(self, samples: np.ndarray) -> StreamingVADResult:
         return run_frame_steps(self.frame_steps(samples), self._score_frame)
 
+    # [学习] 第 3 步: 全文件最重要的函数. 声音切成一格一格 (32 毫秒), 逐格打分, 再数时间
     def frame_steps(self, samples: np.ndarray) -> FrameSteps[StreamingVADResult]:
         """:meth:`process` with frame scoring left to the driver (see :data:`FrameSteps`)."""
         samples = np.asarray(samples, dtype=np.float32).reshape(-1)
@@ -542,22 +551,28 @@ class SileroStreamingVAD:
         silence_start_ms: int | None = None
         max_probability = 0.0
         contained_speech = self._speech_active
+        # [学习] 开始要连续 96 毫秒 (3 格), 停下要安静 500 毫秒
         min_speech_samples = max(1, round(self.config.min_speech_duration_ms * self._SAMPLE_RATE_HZ / 1000))
         min_silence_samples = max(1, round(self.config.silence_duration_ms * self._SAMPLE_RATE_HZ / 1000))
+        # [学习] 停下的门槛更低: 0.5 - 0.15 = 0.35. 两个门槛不同, 分数在边界上抖动时不会来回切换
         negative_threshold = max(self.config.threshold - SILERO_VAD_MIN_THRESHOLD, 0.01)
 
         pending = self._pending
         offset = 0
+        # [学习] 每次取一格, 不够一格就等下一段声音
         while pending.size - offset >= self._WINDOW_SAMPLES:
             frame = np.ascontiguousarray(pending[offset : offset + self._WINDOW_SAMPLES], dtype=np.float32)
             offset += self._WINDOW_SAMPLES
             frame_start = self._processed_samples
             self._processed_samples += self._WINDOW_SAMPLES
+            # [学习] yield 把这一格交给外面去打分, 拿回 0 到 1 的概率
             probability = min(1.0, max(0.0, float(cast("float", (yield FrameScoreRequest(frame))))))
             max_probability = max(max_probability, probability)
 
+            # [学习] 情况一: 正在说话, 等安静够久
             if self._speech_active:
                 contained_speech = True
+                # [学习] 又有声音: 安静计时清零, 所以句子中间的短停顿不算结束
                 if probability >= self.config.threshold:
                     # Confirmed speech cancels a pending endpoint. Otherwise a
                     # brief pause can age through resumed speech and split the
@@ -565,13 +580,17 @@ class SileroStreamingVAD:
                     self._silence_samples = 0
                     continue
                 below_negative_threshold = probability < negative_threshold
+                # [学习] 0.35 到 0.5 之间, 而且还没开始计时: 当作还在说
                 if not below_negative_threshold and self._silence_samples == 0:
                     continue
                 # Scores inside the hysteresis band keep the pending timer,
                 # but cannot themselves close the turn.
+                # [学习] 累计安静的时长
                 self._silence_samples += self._WINDOW_SAMPLES
+                # [学习] 还不够 500 毫秒: 继续等
                 if not below_negative_threshold or self._silence_samples < min_silence_samples:
                     continue
+                # [学习] 第 6 步: 安静够久了, 报告停下 (stopped = True)
                 silence_start_ms = round(
                     (self._processed_samples - self._silence_samples) * 1000 / self._SAMPLE_RATE_HZ
                 )
@@ -583,10 +602,12 @@ class SileroStreamingVAD:
                 end_ms = max(0, round(self._processed_samples * 1000 / self._SAMPLE_RATE_HZ))
                 continue
 
+            # [学习] 情况二: 没人说话, 等声音够长
             if probability >= self.config.threshold:
                 if self._candidate_samples == 0:
                     self._candidate_start_sample = frame_start
                 self._candidate_samples += self._WINDOW_SAMPLES
+                # [学习] 第 4 步: 够 3 格了, 确认开始说话. 咳嗽这类很短的声音到不了这里
                 if self._candidate_samples >= min_speech_samples:
                     candidate_start = self._candidate_start_sample or 0
                     detected_start_ms = round(candidate_start * 1000 / self._SAMPLE_RATE_HZ)
@@ -596,11 +617,13 @@ class SileroStreamingVAD:
                     contained_speech = True
                     started = True
                     # Prefix audio from before the last reset is gone.
+                    # [学习] 报告的开始时间往前多算 300 毫秒. 只是报告的数字, 声音不会被裁掉
                     start_ms = max(
                         self._stream_start_ms,
                         max(0, detected_start_ms - self.config.prefix_padding_ms),
                     )
             else:
+                # [学习] 有一格不像人声: 重新数
                 self._candidate_samples = 0
                 self._candidate_start_sample = None
 

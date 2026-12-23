@@ -143,6 +143,7 @@ class SessionControl:
         try:
             # The manager's batcher scores this session's Silero frames together
             # with every other session's, instead of one pool task per append.
+            # [学习] duplex 部署在这里调用检测器: 把多个用户的声音合成一批打分
             segments = await self._ctx.manager.turn_detection_batcher.process_segments(
                 detector,
                 audio,

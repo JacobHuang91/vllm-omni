@@ -110,11 +110,14 @@ _SEMANTIC_VAD_FIELDS = frozenset({"type", "eagerness", "create_response", "inter
 #: the cost of the same additional latency on complete utterances. ``high``
 #: remains the low-latency option. These delays do not guarantee semantic
 #: correctness; the classifier can still mistake a longer thinking pause.
+# [学习] 停顿多久去问 Smart Turn (毫秒). 默认 auto 是 1.2 秒
 SEMANTIC_VAD_CANDIDATE_SILENCE_MS = {"high": 300, "medium": 1200, "auto": 1200, "low": 1500}
 #: Longest silence ``semantic_vad`` waits through after Smart Turn calls the
 #: turn incomplete, measured from the start of the pause.
+# [学习] Smart Turn 一直说 "没说完" 时, 最多等多久. 默认 4 秒
 SEMANTIC_VAD_MAX_SILENCE_MS = {"high": 2000, "medium": 4000, "auto": 4000, "low": 8000}
 #: Smart Turn probability at or above which a candidate pause ends the turn.
+# [学习] Smart Turn 的分数达到 0.5 就算说完
 SEMANTIC_VAD_COMPLETION_THRESHOLD = 0.5
 
 
@@ -195,6 +198,7 @@ class TurnDetectionConfig:
     def overlap_policy(self) -> str:
         return "barge_in_on_speech"
 
+    # [学习] 按客户端的设置二选一
     def build_detector(
         self,
         backend_provider: SileroVADBackendProvider | None = None,
@@ -357,6 +361,7 @@ def _segment_steps(
     return segments
 
 
+# [学习] server_vad: 只用 Silero, 停下就算说完
 class ServerTurnDetector:
     """One Silero-backed streaming detector per session."""
 
@@ -407,6 +412,7 @@ class ServerTurnDetector:
         That caller owns commit/reset and coalesces stop/restart within an
         append. Duplex uses ``process_segments`` to retain every turn boundary.
         """
+        # [学习] 问 vad.py: 开始了吗? 停下了吗?
         result: StreamingVADResult = self._vad.process_base64(base64_audio, fmt=fmt, sample_rate_hz=sample_rate_hz)
         return TurnDetectionResult(
             is_speech=result.is_speech,
@@ -416,6 +422,7 @@ class ServerTurnDetector:
             speech_probability=result.speech_probability,
             audio_start_ms=result.speech_start_ms,
             audio_end_ms=result.speech_end_ms if result.speech_end_ms is not None else audio_end_ms,
+            # [学习] 第 7 步: 停下 = 这一轮说完. should_commit 为 True 时, 声音才会交给 Qwen
             should_commit=bool(result.speech_stopped and not result.speech_active),
             create_response=self.config.create_response,
         )
@@ -477,6 +484,7 @@ class _TurnAudio:
         return np.concatenate((self._buffer[start:], self._buffer[: self._write]))
 
 
+# [学习] semantic_vad: Silero 发现停顿, 再问 Smart Turn 说完了没有
 class SemanticTurnDetector:
     """``semantic_vad``: Silero hears pauses, Smart Turn decides whether they end the turn.
 
@@ -610,6 +618,7 @@ class SemanticTurnDetector:
             min_speech_duration_ms=max(32, int(config.min_speech_duration_ms)),
         )
 
+    # [学习] semantic_vad 的核心: 一格一格地判断这一轮结束了没有
     def _sample_steps(self, samples: np.ndarray) -> FrameSteps[TurnDetectionResult]:
         """Run the shared semantic state machine on decoded audio samples.
 
@@ -623,11 +632,13 @@ class SemanticTurnDetector:
             # pause does not wait for it; the driver loads it off the scoring thread.
             yield TurnScoreRequest(is_loading=True)
         self._audio.append(samples)
+        # [学习] 先问 Silero
         inner = yield from self._vad.frame_steps(samples)
         was_active = self._turn_active
 
         started = False
         start_ms: int | None = None
+        # [学习] 新的一轮开始. 停顿后又开口不会走到这里, 所以不会重复打断
         if inner.speech_started and not self._turn_active:
             self._turn_active = True
             started = True
@@ -640,6 +651,7 @@ class SemanticTurnDetector:
         commit_reason: Literal["semantic_complete", "silence_timeout"] | None = None
         commit = False
         if self._turn_active:
+            # [学习] 停顿后又开口了: 取消这次停顿, 还是同一轮
             if inner.speech_active:
                 # Speaking, or speech resumed inside a pause: still the same turn.
                 self._pause_start_ms = None
@@ -650,6 +662,7 @@ class SemanticTurnDetector:
                 # Use Silero's actual pause start. Its hysteresis band can
                 # delay speech_stopped beyond the minimum candidate silence;
                 # subtracting that minimum would move the timeout deadline.
+                # [学习] 停顿够久了, 把这一轮的声音 (最多最近 8 秒) 交给 Smart Turn
                 self._pause_start_ms = inner.silence_start_ms
                 try:
                     window = self._turn_window()
@@ -659,6 +672,7 @@ class SemanticTurnDetector:
                     # Degrade to the eagerness silence limit rather than drop
                     # or prematurely commit the turn.
                     logger.warning("Smart Turn inference failed; treating the pause as incomplete", exc_info=True)
+                # [学习] 达到 0.5: 说完了. 出错时 probability 是 None, 当作没说完
                 commit = probability is not None and probability >= SEMANTIC_VAD_COMPLETION_THRESHOLD
                 decision = (
                     "smart_turn_error"
@@ -670,6 +684,7 @@ class SemanticTurnDetector:
                 self._pause_decision = decision
                 if commit:
                     commit_reason = "semantic_complete"
+            # [学习] 没说完就继续等, 但安静到上限 (默认 4 秒) 也算说完
             if (
                 not commit
                 and self._pause_start_ms is not None

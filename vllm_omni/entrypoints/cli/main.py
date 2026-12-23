@@ -9,10 +9,12 @@ import importlib.metadata
 import sys
 
 
+# [学习] 启动第 1 步: 整个程序的入口. 命令里有 --omni 才走 vllm-omni
 def main():
     """Main CLI entry point that intercepts vLLM commands."""
     # Check if --omni flag is present
     if "--omni" not in sys.argv:
+        # [学习] 没有 --omni: 交给普通的 vLLM, 后面都和 vllm-omni 无关
         from vllm.entrypoints.cli.main import main as vllm_main
 
         vllm_main()
@@ -68,12 +70,14 @@ def main():
             for cmd in new_cmds:
                 cmd.subparser_init(subparsers).set_defaults(dispatch_function=cmd.cmd)
                 cmds[cmd.name] = cmd
+        # [学习] 启动第 1.1 步: 读懂你输入的命令: 模型名, 端口等
         args = parser.parse_args()
         if args.subparser in cmds:
             configure_logging_from_args(args)
             cmds[args.subparser].validate(args)
 
         if hasattr(args, "dispatch_function"):
+            # [学习] 启动第 1.2 步: 运行对应的命令. 对 serve 来说, 就是 serve.py 里的 OmniServeCommand.cmd (第 2 步)
             args.dispatch_function(args)
         else:
             parser.print_help()

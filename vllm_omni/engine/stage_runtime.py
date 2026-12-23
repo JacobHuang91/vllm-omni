@@ -334,6 +334,7 @@ class StageRuntime:
                     cleanup_error,
                 )
 
+    # [学习] 启动第 9.4 步: 准备好每个阶段的启动计划, 再真正启动
     def initialize(self) -> None:
         """Run the full stage initialization sequence."""
         stage_plans = self._prepare_stage_plans()
@@ -363,6 +364,7 @@ class StageRuntime:
             self._cleanup_after_initialize_failure()
             raise exc
 
+    # [学习] 启动第 10.1 步: 先锁住这个阶段要用的显卡, 再启动进程
     @contextmanager
     def launch_stage_engines(
         self,
@@ -1089,6 +1091,7 @@ class StageRuntime:
         """
         return self._get_launch_mode(stage_id)
 
+    # [学习] 启动第 9.5 步: 决定哪些阶段同时启动, 哪些要排队
     def _initialize_stage_replicas(
         self,
         stage_plans: Sequence[LogicalStageInitPlan],
@@ -1117,6 +1120,7 @@ class StageRuntime:
             self._run_stage_admission(stage_plans)
             self._size_shared_device_kv_from_profiling(stage_plans)
 
+        # [学习] Qwen3-Omni 默认分成两组: Thinker 和 Code2Wav 都在 GPU 0, 一起排队; Talker 在 GPU 1, 单独一组
         init_groups = self._build_init_groups(stage_plans)
 
         def _init_group(group: list[tuple[int, ReplicaInitPlan]]) -> None:
@@ -1173,6 +1177,7 @@ class StageRuntime:
                         max_workers=len(init_groups),
                         thread_name_prefix="stage-init",
                     )
+                # [学习] 每组用一个线程, 所以两块显卡同时加载
                 for group_key, group in init_groups.items():
                     future_to_group[self._stage_init_executor.submit(_init_group, group)] = group_key
 
@@ -1392,6 +1397,7 @@ class StageRuntime:
             groups.setdefault(key, []).append(item)
         return groups
 
+    # [学习] 排队的规则: 用到同一块显卡的阶段分到同一组
     def _init_group_keys(self, replicas: Sequence[ReplicaInitPlan]) -> list[str]:
         """One init-group key per replica: same key -> sequential, distinct -> parallel.
 
@@ -1454,6 +1460,7 @@ class StageRuntime:
         """Initialize a remote replica. Only distributed runtime implements this."""
         raise NotImplementedError("Remote replicas require DistStageRuntime")
 
+    # [学习] 启动第 10 步: 启动一个阶段, 每个阶段运行一次: 开一个新进程, 等它报告 READY, 再建立和它通信的客户端
     def _initialize_local_llm_replica(
         self,
         plan: ReplicaInitPlan,

@@ -47,6 +47,7 @@ from vllm_omni.tracing import capture_trace_headers
 logger = init_logger(__name__)
 
 
+# [学习] 启动第 8 步创建的就是它. 它没有自己的 __init__, 用的是父类 OmniEngineBase 的
 class AsyncOmniEngine(OmniEngineBase):
     """Turn-based engine used by ``Omni`` / ``AsyncOmni``."""
 

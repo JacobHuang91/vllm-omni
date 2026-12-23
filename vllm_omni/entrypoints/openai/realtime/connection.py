@@ -417,6 +417,7 @@ class OpenAIFullDuplexConnection:
             self._reset_turn_detection()
             turn_detector = None
         elif turn_detector is None:
+            # [学习] 客户端打开了回合检测: 建一个检测器, 每个连接一个
             turn_detector = turn_detection_config.build_detector(
                 self._vad_backend_provider,
                 self._semantic_vad_backend_provider,
@@ -616,6 +617,7 @@ class OpenAIFullDuplexConnection:
     #  input_audio_buffer.append / .commit / .clear                       #
     # ------------------------------------------------------------------ #
 
+    # [学习] 第 1 步: 客户端每送来一小段声音, 就进来一次
     async def _handle_audio_append(self, event: types.InputAudioBufferAppendEvent):
         if not event.audio:
             return
@@ -632,6 +634,7 @@ class OpenAIFullDuplexConnection:
         result: TurnDetectionResult | None = None
         if detector is not None:
             try:
+                # [学习] 第 2 步: 问检测器有没有变化. 放到另一个线程, 不卡住别的连接
                 result = await asyncio.to_thread(
                     detector.process,
                     event.audio,
@@ -655,10 +658,12 @@ class OpenAIFullDuplexConnection:
         # Limitation: this buffer retains all appended audio until commit.
         # prefix_padding_ms only adjusts speech_started.audio_start_ms; it does
         # not trim earlier silence from the audio item.
+        # [学习] 不管结果如何, 声音都先攒着. 这时 Qwen 还没收到任何声音
         self.session.input_audio_buffer.extend(audio_bytes)
         if result is not None:
             await self._handle_turn_detection_result(result)
 
+    # [学习] 按检测结果行动: 开始说话就打断, 说完了就交给 Qwen
     async def _handle_turn_detection_result(self, result: TurnDetectionResult) -> None:
         detector = self._turn_detector
         assert detector is not None, "turn detection results require an active detector"
@@ -668,6 +673,7 @@ class OpenAIFullDuplexConnection:
             # Keep the existing item open; a later standalone stop will close it.
             return
 
+        # [学习] 第 4 步的结果到了: 你开始说话. 先通知客户端, 再决定要不要打断
         if result.speech_started and self._speech_item_id is None:
             self._speech_item_id = _gen_id("item")
             await self._send_event(
@@ -678,6 +684,7 @@ class OpenAIFullDuplexConnection:
                     item_id=self._speech_item_id,
                 )
             )
+            # [学习] 第 5 步: 你一开口就打断 Qwen. 这里只看 "开始", 不问 Smart Turn
             if detector.config.interrupt_response:
                 await self._cancel_active_response()
 
@@ -698,9 +705,11 @@ class OpenAIFullDuplexConnection:
                 item_id=item_id,
             )
         )
+        # [学习] 没说完就到此为止, 下面都是说完之后的事
         if not result.should_commit:
             return
 
+        # [学习] 第 8 步: 攒的声音变成一条用户消息
         item = await self._commit_audio_buffer(item_id=item_id)
         if item is None:
             return
@@ -717,6 +726,7 @@ class OpenAIFullDuplexConnection:
                     "invalid_request_error",
                 )
                 return
+            # [学习] 第 9 步: 让 Qwen 开始回答
             await self._handle_response_create(
                 types.ResponseCreateEvent(
                     type="response.create",
@@ -749,6 +759,7 @@ class OpenAIFullDuplexConnection:
                 wav.writeframes(audio)
             return base64.b64encode(buffer.getvalue()).decode("ascii")
 
+    # [学习] 把攒的声音变成一条用户消息, 然后清空缓冲区, 准备听下一轮
     async def _commit_audio_buffer(
         self,
         event_id: str | None = None,
@@ -765,6 +776,7 @@ class OpenAIFullDuplexConnection:
                 role="user",
                 status="completed",
                 id=item_id,
+                # [学习] 整轮的声音作为一条用户消息, 放进对话历史
                 content=[{"type": "input_audio", "audio": audio}],
             )
             try:
@@ -1213,6 +1225,7 @@ class OpenAIFullDuplexConnection:
             return None
         return items
 
+    # [学习] 让 Qwen 回答: 把历史对话和这段声音拼成输入, 再启动生成任务
     async def _handle_response_create(self, event: types.ResponseCreateEvent):
         if self._transcription_mode:
             # #11074: a transcription session replaces responses with
@@ -2023,6 +2036,7 @@ class OpenAIFullDuplexConnection:
             return
         await self._cancel_active_response()
 
+    # [学习] 打断: 停掉 Qwen 正在生成的回答. Qwen 自己不知道有打断这回事
     async def _cancel_active_response(self) -> None:
         active = self.session.active_response
         if active is None:
@@ -2036,10 +2050,12 @@ class OpenAIFullDuplexConnection:
         # actually stops it (injects CancelledError at the current await),
         # which _run_response_inner catches to still emit response.done.
         try:
+            # [学习] 让推理引擎中止这个请求
             await self.engine.abort(active.request_id)
         except Exception:
             logger.exception("Failed to abort request %s", active.request_id)
         if self._response_task and not self._response_task.done():
+            # [学习] 停掉往客户端发送声音的任务
             self._response_task.cancel()
             try:
                 await self._response_task
