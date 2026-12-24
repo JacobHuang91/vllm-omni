@@ -688,6 +688,7 @@ class OmniOpenAIServingChat(OpenAIServingChat, AudioMixin):
             return metrics
         return None
 
+    # [学习] 请求第 1.2 步: 和 api_server.py 里的接口函数同名, 是另一个函数. 只包一层, 出错时负责清理
     async def create_chat_completion(
         self,
         request: ChatCompletionRequest,
@@ -707,6 +708,7 @@ class OmniOpenAIServingChat(OpenAIServingChat, AudioMixin):
             self._create_chat_completion(request, raw_request), request, raw_request
         )
 
+    # [学习] 请求第 1.3 步: 主线. 整理请求, 交给引擎, 再把结果一段一段发回去
     async def _create_chat_completion(
         self,
         request: ChatCompletionRequest,
@@ -1084,6 +1086,7 @@ class OmniOpenAIServingChat(OpenAIServingChat, AudioMixin):
                     lora_request=lora_request,
                 )
 
+                # [学习] 请求第 2 步从这里进去: 交给引擎. 这时还没有开始算, 下面读结果时才开始
                 generator = self.engine_client.generate(
                     prompt=engine_prompt,
                     request_id=request_id,
@@ -1132,6 +1135,7 @@ class OmniOpenAIServingChat(OpenAIServingChat, AudioMixin):
         except ValueError as e:
             return self.create_error_response(e)
 
+    # [学习] 请求第 1.4 步: 把对话变成模型能读的输入: 套进模板, 切成 token, 声音算成频谱
     async def _preprocess_chat(
         self,
         request: ChatLikeRequest | ResponsesRequest,
@@ -1697,6 +1701,7 @@ class OmniOpenAIServingChat(OpenAIServingChat, AudioMixin):
                 extra_args.setdefault("ar_task_mode", "comprehension")
                 sp.extra_args = extra_args
 
+    # [学习] 请求第 1.7 步: 每个阶段各准备一份生成设置 (最多写多少, 随机程度)
     def _build_sampling_params_list_from_request(
         self,
         request: ChatCompletionRequest,
@@ -1772,6 +1777,7 @@ class OmniOpenAIServingChat(OpenAIServingChat, AudioMixin):
             ]
         return [reasoning_parser, *(copy.deepcopy(reasoning_parser) for _ in range(1, num_choices))]
 
+    # [学习] 请求第 11.2 步: 把每一段结果写成网页能收的格式, 马上发出去
     async def chat_completion_stream_generator(
         self,
         request: ChatCompletionRequest,
@@ -3254,6 +3260,7 @@ class OmniOpenAIServingChat(OpenAIServingChat, AudioMixin):
                 choices.append(audio_choice)
         return choices
 
+    # [学习] 请求第 11.3 步: 声音先变成一串文字 (base64), 才能放进 JSON
     def _create_audio_choice(
         self,
         omni_outputs: OmniRequestOutput,

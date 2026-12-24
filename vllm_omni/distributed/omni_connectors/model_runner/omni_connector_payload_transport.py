@@ -1000,6 +1000,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
     #  Streaming chunk mode  (recv_chunk / send_chunk)
     # ------------------------------------------------------------------ #
 
+    # [学习] 传数据第 1.2 步: 记进名单, 后台线程开始替它收数据
     def register_chunk_recv(self, request: Any) -> None:
         """Register a request for async chunk retrieval by the bg thread.
 
@@ -1127,6 +1128,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
     #  Background I/O threads
     # ------------------------------------------------------------------ #
 
+    # [学习] 请求第 7 步: 后台线程一直看上一个阶段有没有发来新的一块
     def _recv_loop(self) -> None:
         """Background thread: poll connector for incoming data.
 
@@ -1197,6 +1199,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
 
     _MAX_SEND_RETRIES = 3
 
+    # [学习] 传数据第 5 步: 另一个后台线程, 真正去写共享内存
     def _save_loop(self) -> None:
         """Background thread: send outgoing data via connector."""
         while not self._stop_event.is_set():
@@ -1376,6 +1379,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
         except (TypeError, ValueError):
             return 0
 
+    # [学习] 写失败了: 最多再试 3 次, 还不行就让这个请求报错
     def _requeue_or_drop_failed_send(
         self,
         task: dict,
@@ -1472,6 +1476,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
             )
         return str(from_stage), str(to_stage), f"{external_req_id}_{from_stage}_{chunk_id}", metadata
 
+    # [学习] 传数据第 6.1 步: 替一个请求取下一块. 没有就马上返回, 不在这里等
     def _poll_single_request(self, req_id: str, *, publish_ready: bool = True) -> bool:
         """Poll connector for one chunk of a request (non-blocking)."""
         connector = self._omni_connector
@@ -1557,6 +1562,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
                 # A connector get can return after cancellation removed its
                 # receiver. Do not recreate delivery state for that request.
                 return False
+            # [学习] 取到了才加 1, 所以一定是按顺序, 一块都不会漏
             self._get_req_chunk[req_id] += 1
 
         if self._async_chunk:
@@ -1855,6 +1861,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
     #  Payload accumulation  (ported from OmniChunkTransferAdapter)
     # ------------------------------------------------------------------ #
 
+    # [学习] 传数据第 6.3 步 (只有 Talker): 前一块还没用掉, 就把新的接在后面
     def _accumulate_payload(self, req_id: str, payload_data: OmniPayload) -> OmniPayload:
         """Accumulate chunk payloads (concat tensors, extend lists)."""
         if req_id not in self._send_side_request_payload:
@@ -1974,6 +1981,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
         self._stage_recv_req_ids.clear()
         return output
 
+    # [学习] 传数据第 4.3 步: 给这一块编号, 排队等着写
     def _enqueue_chunk_payload(
         self,
         request: Any,
@@ -1990,6 +1998,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
         self._put_req_chunk[request_id] += 1
         self._ramp_chunk_count[request_id] += 1
         next_stage_id = self._next_stage_id
+        # [学习] 名字 = 请求编号 _ 阶段编号 _ 第几块. 对方按同样的规则算出名字, 就知道去读哪个
         connector_put_key = f"{request_id}_{self._stage_id}_{chunk_id}"
         completion = (
             self._create_send_completion(
@@ -2086,6 +2095,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
             for request, payload in entries
         ]
         entries = [
+            # [学习] 没有内容可发了, 也要发一个结束标记, 不然对方会一直等
             (request, payload if payload is not None else self._finish_marker_payload())
             for request, payload in entries
             if payload is not None or self._request_is_finished(request)
@@ -2119,6 +2129,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
             completion.wait()
         return emitted
 
+    # [学习] 传数据第 6.4 步: 告诉调度器谁的数据到了. 只传信号, 数据留在原地
     def publish_omni_connector_output_to_sink(self) -> bool:
         """Drain pending readiness into the same-process scheduler inbox."""
         sink = getattr(self, "_omni_connector_output_sink", None)
@@ -2130,6 +2141,7 @@ class _OmniConnectorPayloadTransportMixin(_OmniConnectorRuntimeMixin):
         sink(output)
         return True
 
+    # [学习] 传数据第 4.1 步: 先决定每个请求发什么, 再排队去写
     def send_chunks(
         self,
         entries: list[tuple[Any, Any | None]],

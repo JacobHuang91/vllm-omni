@@ -251,6 +251,7 @@ class OmniRunnerDataPlane(OmniConnectorModelRunnerMixin):
         if error is not None:
             raise RuntimeError(f"native output worker failed: {error}") from error
 
+    # [学习] 传数据第 4 步: 后台线程, 从队列里一批一批取出来发
     def _output_worker_loop(self) -> None:
         while True:
             batch = self._native_output_queue.get()
@@ -273,6 +274,7 @@ class OmniRunnerDataPlane(OmniConnectorModelRunnerMixin):
             finally:
                 self._native_output_queue.task_done()
 
+    # [学习] 请求第 5 步: 把中间结果交给后台线程去发, 不耽误算下一个字
     def publish_output(self, output: OmniModelRunnerOutput) -> None:
         """Enqueue a materialized batch and remove transported output aliases."""
         inter_stage_outputs = getattr(output, "inter_stage_outputs", None)
@@ -316,6 +318,7 @@ class OmniRunnerDataPlane(OmniConnectorModelRunnerMixin):
                 output.multimodal_outputs = None
         output.inter_stage_outputs = None
 
+    # [学习] 传数据第 3.2 步: 放进队列, 由下一个线程去发. 队列满了会停在这里等
     def enqueue_outputs(
         self,
         *,
@@ -734,6 +737,7 @@ class OmniRunnerDataPlane(OmniConnectorModelRunnerMixin):
         self._send_side_request_payload[req_id] = merged
         return cast(OmniPayload, dict(merged))
 
+    # [学习] 传数据第 8.2 步: 取走真正的数据, 并从暂存的地方删掉, 免得用两次
     def pop_local_stage_payload(self, req_id: str) -> Any:
         """Hand one accumulated delta to the model and acknowledge its rows.
 

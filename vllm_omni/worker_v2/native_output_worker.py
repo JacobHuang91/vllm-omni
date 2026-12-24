@@ -89,6 +89,7 @@ class NativeOutputWorker:
 
             current_platform.set_device(device)
 
+    # [学习] 传数据第 3 步: 搬运线程, 等结果从显卡搬到内存, 再交出去
     @staticmethod
     def _materialize(output: AsyncModelRunnerOutput, plane: Any) -> Any:
         result = output.get_output()

@@ -705,6 +705,7 @@ class OmniSchedulerMixin(_SchedulerMixinBase):
             connector_outputs.append(connector_output)
         return connector_outputs
 
+    # [学习] 传数据第 7.1 步: 打开信箱, 看这一轮谁的数据到了
     def _consume_pending_connector_output(self, model_mode: str) -> None:
         """Drain input notifications into the coordinator on the scheduler thread."""
         connector_outputs = self._drain_omni_connector_outputs()

@@ -1713,6 +1713,7 @@ class StagePool:
                 f"conflicts with pinned_replica_id {pinned_replica_id}"
             )
 
+    # [学习] 请求第 3.2 步: 真正的请求交给第一个阶段 (Thinker)
     async def submit_initial(
         self,
         request_id: str,

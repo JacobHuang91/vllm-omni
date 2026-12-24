@@ -111,6 +111,7 @@ class OmniSchedulingCoordinator:
     #  Core scheduling methods
     # ------------------------------------------------------------------ #
 
+    # [学习] 请求第 7.2 步: 数据没到的请求先移出队列, 到了再放回来
     def process_pending_chunks(
         self,
         waiting_queue: Any,
@@ -301,6 +302,7 @@ class OmniSchedulingCoordinator:
 
         return timed_out_ids
 
+    # [学习] 传数据第 7.4 步: 还在等的请求放回队列, 下一轮再看. 它们已经算好的 KV cache 一直留着
     def restore_queues(
         self,
         waiting_queue: Any,
@@ -335,6 +337,7 @@ class OmniSchedulingCoordinator:
                 self.input_terminal_req_ids.add(req_id)
             self._apply_scheduling_update(request, update)
 
+    # [学习] 传数据第 7.2 步: 占位的内容换成真的. Talker 改长度, Code2Wav 直接换成收到的编码
     def _apply_scheduling_update(self, request: Request, update: SchedulingMetadataUpdate) -> None:
         if update.resize_prompt_to is not None:
             output_token_ids = getattr(request, "_output_token_ids", None)
@@ -401,6 +404,7 @@ class OmniSchedulingCoordinator:
     #  Internal helpers
     # ------------------------------------------------------------------ #
 
+    # [学习] 传数据第 1.1 步 (先等着), 第 7.3 步 (数据到了): 逐个看请求, 有数据的留下, 没数据的移出去
     def _process_chunk_queue(
         self,
         queue: Any,
@@ -436,6 +440,7 @@ class OmniSchedulingCoordinator:
                     pass
                 else:
                     # needs to be parked for chunk recv
+                    # [学习] 登记: 请后台线程替这个请求收数据
                     self.pending_chunk_registrations.append(
                         OmniChunkRecvHandle(
                             request_id=request.request_id,
@@ -443,11 +448,13 @@ class OmniSchedulingCoordinator:
                             payload_sender_info=getattr(request, "payload_sender_info", None),
                         )
                     )
+                    # [学习] 数据还没到: 标成等待, 显卡先去算别的请求
                     request.status = RequestStatus.WAITING_FOR_CHUNK
                     self._waiting_since.setdefault(request.request_id, time.monotonic())
                     move_to_waiting = True
             else:
                 if request_can_run:
+                    # [学习] 数据到了: 放回来, 这一轮可以算
                     request.status = target_status
                     if request.request_id in chunk_ready_req_ids:
                         self.requests_with_ready_chunks.add(request.request_id)
@@ -481,6 +488,7 @@ class OmniSchedulingCoordinator:
                 for request in to_remove:
                     queue.remove_request(request)
 
+    # [学习] 三种情况可以算: 新数据刚到, 上次到的还没用, 或者上一个阶段已经发完
     def _request_can_run(
         self,
         request: Request,
@@ -493,6 +501,7 @@ class OmniSchedulingCoordinator:
 
         return req_id in chunk_ready_req_ids or req_id in self.requests_with_ready_chunks
 
+    # [学习] 传数据第 7.5 步: 这一块用掉了, 下一步要等新的一块
     def _clear_chunk_ready(self, scheduler_output: Any) -> None:
         if scheduler_output.scheduled_new_reqs:
             for req_data in scheduler_output.scheduled_new_reqs:

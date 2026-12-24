@@ -116,6 +116,7 @@ def image_to_base64_data_url(image: Image.Image) -> str:
     return f"data:image/jpeg;base64,{img_b64}"
 
 
+# [学习] 请求第 0.3 步: 数字变成 WAV, 再变成一串文字 (base64), 才能放进 JSON
 def audio_to_base64_data_url(audio_data: tuple[np.ndarray, int]) -> str:
     """Convert audio (numpy array, sample_rate) to base64 data URL."""
     audio_np, sample_rate = audio_data
@@ -132,8 +133,10 @@ def audio_to_base64_data_url(audio_data: tuple[np.ndarray, int]) -> str:
 
     # Write to WAV bytes
     buffered = io.BytesIO()
+    # [学习] 请求第 0.4 步: 真正存成 WAV 的一行: 写文件头, 再接上数字. 只写在内存里, 硬盘上没有文件
     sf.write(buffered, audio_np, sample_rate, format="WAV")
     wav_bytes = buffered.getvalue()
+    # [学习] 请求第 0.5 步: 每 3 个字节换成 4 个普通字符
     wav_b64 = base64.b64encode(wav_bytes).decode("utf-8")
     return f"data:audio/wav;base64,{wav_b64}"
 
@@ -176,6 +179,7 @@ def _pcm_to_float32(wav: np.ndarray) -> np.ndarray:
     return wav.astype(np.float32)
 
 
+# [学习] 请求第 0.2 步: 检查录音, 整理成 (那串数字, 每秒多少个数字), 只留一个声道
 def process_audio_file(
     audio_file: Any | None,
 ) -> tuple[np.ndarray, int] | None:
@@ -253,6 +257,7 @@ def process_image_file(image_file: Image.Image | None) -> Image.Image | None:
     return image_file
 
 
+# [学习] 请求第 0.1 步: 在网页上点了按钮, 从这里开始准备请求
 def run_inference_api(
     client: OpenAI,
     model: str,
@@ -283,6 +288,7 @@ def run_inference_api(
             audio_url = audio_to_base64_data_url(audio_data)
             content_list.append(
                 {
+                    # [学习] 请求第 0.6 步: 那串文字放进 messages
                     "type": "audio_url",
                     "audio_url": {"url": audio_url},
                 }
@@ -357,6 +363,7 @@ def run_inference_api(
             output_modalities_list = None
 
         # Call API
+        # [学习] 请求第 0.7 步: 用 HTTP 发到服务器的 /v1/chat/completions
         chat_completion = client.chat.completions.create(
             messages=messages,
             model=model,
@@ -400,6 +407,7 @@ def run_inference_api(
                     # Handle audio modality
                     if getattr(chunk, "modality", None) == "audio" and content:
                         try:
+                            # [学习] 请求第 12 步: 收到一段声音, 从 base64 变回来, 再播放
                             audio_data = base64.b64decode(content)
                             if choice.index in wav_params:
                                 sample_rate, channels, subtype = wav_params[choice.index]
@@ -499,6 +507,7 @@ def build_interface(
     }
     """
 
+    # [学习] 从这里开始搭网页. Gradio 按这些 Python 代码自动生成网页
     with gr.Blocks(css=css) as demo:
         gr.Markdown("# vLLM-Omni Online Serving Demo")
         gr.Markdown(f"**Model:** {model} \n\n")
@@ -530,6 +539,7 @@ def build_interface(
                         value=False,
                         info="Extract the video's audio track when provided.",
                     )
+                # [学习] 请求第 0 步: 网页上的录音控件. type="numpy" 表示直接给我数字, 不要给我文件
                 audio_input = gr.Audio(
                     label="Audio Input (optional)",
                     type="numpy",
@@ -592,6 +602,7 @@ def main():
 
     # Initialize OpenAI client
     print(f"Connecting to API server at: {args.api_base}")
+    # [学习] OpenAI 只是发请求的库. base_url 指向自己的 vllm-omni 服务器, 不会连到 OpenAI 公司
     client = OpenAI(
         api_key="EMPTY",
         base_url=args.api_base,

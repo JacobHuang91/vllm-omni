@@ -326,6 +326,7 @@ class AsyncOmniBase(OmniBase):
 
     # ==================== Processing Methods ====================
 
+    # [学习] 请求第 11.1 步: 一个请求只读自己的队列, 来一段交出一段
     async def _process_orchestrator_results(
         self,
         request_id: str,
@@ -418,6 +419,7 @@ class AsyncOmniBase(OmniBase):
 
         engine = self.engine
 
+        # [学习] 请求第 11 步: 主线程不停地从 Orchestrator 取结果, 分给各自的请求
         async def _final_output_loop():
             """Background coroutine that dispatches final outputs to request queues."""
             try:

@@ -829,6 +829,7 @@ class OrchestratorBase:
 
     # ---- Request handling ----
 
+    # [学习] 请求第 3 步从这里进去: 一直看队列, 主线程在第 2.3 步放进来的请求, 由它取走
     async def _request_handler(self) -> None:
         """Read messages from the main thread via request_async_queue."""
         while True:
@@ -1176,6 +1177,7 @@ class OrchestratorBase:
             req_state.dispatch_wait_max_ms[stage_id] = max(req_state.dispatch_wait_max_ms.get(stage_id, 0.0), wait_ms)
             req_state.dispatch_batches[stage_id] = req_state.dispatch_batches.get(stage_id, 0) + 1
 
+    # [学习] 请求第 6 步和第 10 步从这里进去: 一直收各个阶段发回的结果
     async def _orchestration_output_handler(self) -> None:
         """Poll all stages, handle transfers, send final outputs to main."""
         try:
@@ -1187,6 +1189,7 @@ class OrchestratorBase:
             logger.debug("[Orchestrator] _orchestration_output_handler cancelled")
             return
 
+    # [学习] 请求第 6 步 (文字), 第 10 步 (声音): Orchestrator 收到阶段发回的结果
     async def _process_llm_stage_outputs(
         self,
         stage_id: int,
@@ -2400,6 +2403,7 @@ class OrchestratorBase:
                 if isinstance(message, StageSubmissionMessage):
                     cleanup_request_artifact_dirs(message.request_artifact_dirs or [])
 
+    # [学习] 请求第 10.2 步: 文字和声音都发完了, 删掉这个请求的记录
     async def _cleanup_request_ids(
         self,
         request_ids: list[str],
@@ -2713,6 +2717,7 @@ class OrchestratorBase:
         self._running_counter.increment()
         req_state.running_counter_registered = True
 
+    # [学习] 请求第 6.1 步 (文字), 第 10.1 步 (声音): 决定结果往哪里送
     async def _route_output(
         self,
         stage_id: int,
@@ -2760,6 +2765,7 @@ class OrchestratorBase:
             # forward so that the last stage call can emit the full response.
             req_state.yield_stage_output = output
         elif self.stage_pools[stage_id].final_output:
+            # [学习] Thinker 和 Code2Wav 的结果是给用户的: 马上发给主线程, 不等别的阶段
             message = OutputMessage(
                 request_id=req_id,
                 stage_id=stage_id,
@@ -3975,6 +3981,7 @@ class OrchestratorBase:
         del stage_id
         return bool(getattr(entry_request, "resumable", req_state.streaming.enabled))
 
+    # [学习] 请求第 3.3 步: 同时让 Talker 和 Code2Wav 先排上队, 不用等 Thinker 写完
     async def _prewarm_async_chunk_stages(
         self,
         request_id: str,
@@ -4136,6 +4143,7 @@ class OrchestratorBase:
                 else:
                     base_input = {}
 
+                # [学习] 真正的内容还没有, 先用一串 0 占位
                 base_input["prompt_token_ids"] = [0] * next_prompt_len
                 base_input["multi_modal_data"] = None
                 base_input["mm_processor_kwargs"] = None
@@ -4539,6 +4547,7 @@ class Orchestrator(OrchestratorBase):
         max_num_seqs = getattr(scheduler_config, "max_num_seqs", None)
         return float("inf") if max_num_seqs is None else int(max_num_seqs)
 
+    # [学习] 请求第 3 步: Orchestrator 收到一个新请求
     async def _handle_add_request(self, msg: StageSubmissionMessage) -> None:
         """Handle an add_request message from the main thread."""
         stage_id = msg.entry_stage_id
@@ -4677,6 +4686,7 @@ class Orchestrator(OrchestratorBase):
             len(sampling_params_list),
         )
 
+        # [学习] 请求第 3.1 步: 给这个请求建一条记录, 记住它走到了哪里
         req_state = OrchestratorRequestState(
             request_id=request_id,
             prompt=original_prompt,
@@ -4750,6 +4760,7 @@ class Orchestrator(OrchestratorBase):
             stamp_stage_submit(req_state, stage_id, refresh=True)
             if mark_submitting is not None:
                 mark_submitting()
+            # [学习] 请求第 3.2 步: 真正的请求只交给第一个阶段 (Thinker)
             if not await self._dispatch_or_fail_request(
                 lambda: self.stage_pools[stage_id].submit_initial(
                     request_id,

@@ -352,6 +352,7 @@ class _OmniConnectorRuntimeMixin:
         self._save_thread: threading.Thread | None = None
         if self._omni_connector is not None:
             self._recv_thread = threading.Thread(
+                # [学习] 请求第 7 步从这里进去: 启动时就打开这个后台线程, 一直等上一个阶段的数据
                 target=self._recv_loop,
                 daemon=True,
                 name="omni-mixin-recv",

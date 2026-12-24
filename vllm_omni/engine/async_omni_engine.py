@@ -404,6 +404,7 @@ class AsyncOmniEngine(OmniEngineBase):
 
             _t_preprocess = time.perf_counter()
             try:
+                # [学习] 请求第 2.2 步: 检查一遍, 打包成给 Thinker 的请求 (token 和频谱在第 1.4 步已经做好)
                 request = self.input_processor.process_inputs(
                     request_id=request_id,
                     prompt=prompt,
@@ -921,6 +922,7 @@ class AsyncOmniEngine(OmniEngineBase):
         except Exception:
             logger.exception("Failed to clear the frontend multimodal cache after a revoked submit")
 
+    # [学习] 请求第 2.1 步: 在主线程里把请求准备好, 再放进 Orchestrator 的队列
     async def add_request_async(
         self,
         request_id: str,
@@ -973,6 +975,7 @@ class AsyncOmniEngine(OmniEngineBase):
         )
         outcome: dict[str, bool] = {"parent_enqueued": False}
         try:
+            # [学习] 请求第 2.3 步: 放进队列, Orchestrator 线程会来取
             await self._put_request_queue_group(msg, companions, outcome)
         except BaseException:
             # Artifact cleanup for a group that never landed is handled by

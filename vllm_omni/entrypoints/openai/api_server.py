@@ -487,6 +487,7 @@ async def omni_run_server_worker(
         remove_route_from_app(app, "/v1/chat/completions/batch", {"POST"})
         remove_route_from_app(app, "/v1/models", {"GET"})  # Remove upstream /v1/models to use omni's handler
         remove_route_from_app(app, "/health", {"GET"})
+        # [学习] 把本文件里用 @router.post 等写好的接口, 都登记到网页服务器: 哪个网址归哪个函数
         app.include_router(router)
         get_od_config = getattr(engine_client, "get_diffusion_od_config", None)
         od_config = get_od_config() if callable(get_od_config) else None
@@ -1620,7 +1621,7 @@ def _validate_chat_completion_raw_body(raw_body: dict[str, Any]) -> None:
         HTTPStatus.INTERNAL_SERVER_ERROR.value: {"model": ErrorResponse},
     },
 )
-# [学习] 一问一答的接口: 收到文字、图片、声音或视频, 返回文字和声音
+# [学习] 请求第 1.1 步: 一问一答的接口, 由网页服务器按网址调用. 收到文字、图片、声音或视频, 返回文字和声音
 @with_cancellation
 @load_aware_call
 async def create_chat_completion(request: OmniChatCompletionRequest, raw_request: Request):
@@ -1639,6 +1640,7 @@ async def create_chat_completion(request: OmniChatCompletionRequest, raw_request
     if request.model == "auto":
         request.model = None
     try:
+        # [学习] 请求第 1.2 步从这里进去: 调用 serving_chat.py 里同名的函数
         generator = await handler.create_chat_completion(request, raw_request)
     except (EngineGenerateError, EngineDeadError) as exc:
         return _create_engine_error_json_response(raw_request, exc)

@@ -504,6 +504,7 @@ class OmniGenerationScheduler(OmniSchedulerMixin, VLLMScheduler):
             self._enqueue_waiting_request(request)
         self.running = in_flight
 
+    # [学习] 请求第 9 步: Code2Wav 的调度. 一块编码一次算完, 不用一个一个生成
     def schedule(self, throttle_prefills: bool = False) -> SchedulerOutput:
         """One-shot generation fast path:
         - Feed all input tokens of the request at once

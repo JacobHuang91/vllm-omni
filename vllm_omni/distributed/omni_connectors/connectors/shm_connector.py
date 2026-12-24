@@ -307,6 +307,7 @@ class SharedMemoryConnector(OmniConnectorBase):
                 self._wake_generation += 1
         return self._wake_generation != generation
 
+    # [学习] 传数据第 5.2 步: 叫醒对方. 只是提醒, 没收到也没关系, 对方每 5 毫秒自己会看一次
     def _wake_receiver(self, to_stage: Any) -> None:
         if not _wakeup_enabled():
             return
@@ -384,6 +385,7 @@ class SharedMemoryConnector(OmniConnectorBase):
             logger.error("SharedMemoryConnector atomic get failed for %s: %s", key, exc)
             return None
 
+    # [学习] 请求第 5.2 步 (给 Talker), 第 8.6 步 (给 Code2Wav): 写进共享内存, 下一个阶段的进程能直接读
     def put(
         self,
         from_stage: str,
@@ -466,6 +468,7 @@ class SharedMemoryConnector(OmniConnectorBase):
                 self._pending_keys.pop(get_key, None)
         return result
 
+    # [学习] 传数据第 6.2 步: 按名字读, 读完就删
     def get(
         self,
         from_stage: str,

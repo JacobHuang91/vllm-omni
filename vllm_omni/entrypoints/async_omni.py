@@ -336,6 +336,7 @@ class AsyncOmni(AsyncOmniBase, EngineClient):
 
     # ==================== Generate Method ====================
 
+    # [学习] 请求第 2 步: 把请求交给 Orchestrator, 再等结果一段一段回来
     async def generate(
         self,
         prompt: OmniPromptType | AsyncGenerator[StreamingInput, None] | list[OmniPromptType],
@@ -443,6 +444,7 @@ class AsyncOmni(AsyncOmniBase, EngineClient):
                 )
 
             # Start final output dispatcher on the first call to generate()
+            # [学习] 请求第 11 步从这里进去: 第一个请求来时打开取结果的循环, 以后一直转
             self._final_output_handler()
 
             # Forward bare sampling_params (e.g. from /v1/completions) as the stage-0 entry.

@@ -451,6 +451,7 @@ class OmniGPUModelRunner(MRv2PrefixCacheMixin, GPUModelRunner):
         if aborted_req_ids:
             plane.abort_requests(aborted_req_ids)
 
+    # [学习] 请求第 8.1 步: 把收到的那一块交给模型
     def _sync_native_data_plane_payloads(
         self,
         scheduler_output: SchedulerOutput,
@@ -477,6 +478,7 @@ class OmniGPUModelRunner(MRv2PrefixCacheMixin, GPUModelRunner):
         # the replying rank themselves. Preserve that ownership contract.
         return getattr(parallel, "tensor_parallel_size", 1) == 1 and getattr(self, "_omni_data_plane", None) is not None
 
+    # [学习] 传数据第 2 步: 主循环算完一轮, 把结果交给搬运线程, 自己回去算下一轮
     def _materialize_native_output(self, output: Any) -> Any:
         from vllm_omni.worker_v2.native_output_worker import NativeOutputWorker
 
@@ -1015,6 +1017,7 @@ class OmniGPUModelRunner(MRv2PrefixCacheMixin, GPUModelRunner):
         )
         self._set_active_loras(*lora_inputs)
 
+    # [学习] 请求第 4.3 步 (Thinker), 第 8 步 (Talker): 在显卡上算一轮
     @torch.inference_mode()
     @staged_writes.runner_context
     def execute_model(

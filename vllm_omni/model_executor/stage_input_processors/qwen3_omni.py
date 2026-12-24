@@ -597,6 +597,7 @@ def _starts_with_tool_call(transfer_manager: Any, request: OmniEngineCoreRequest
     )
 
 
+# [学习] 请求第 5.1 步: 决定发什么给 Talker. 第 0 块是整段输入加第一个字, 以后每块一个字
 def thinker2talker_async_chunk(
     transfer_manager: Any,
     multimodal_output: OmniPayload | dict[str, Any],
@@ -1096,6 +1097,7 @@ def _last_codec_row(codes: Any) -> torch.Tensor | None:
     return codes[-1:].to(torch.long).clone()
 
 
+# [学习] 第一块要 initial 帧, 以后每块 steady 帧. NVIDIA 显卡上默认是 4 和 25
 def _fixed_chunk_window(length: int, segment_chunk_id: int, initial: int, steady: int) -> tuple[int, int]:
     if initial <= 0:
         return length, steady
@@ -1104,6 +1106,7 @@ def _fixed_chunk_window(length: int, segment_chunk_id: int, initial: int, steady
     return length - initial, steady
 
 
+# [学习] 请求第 8.5 步: 把编码攒起来, 够一块才发给 Code2Wav
 def talker2code2wav_async_chunk(
     transfer_manager: Any,
     multimodal_output: OmniPayload | dict[str, Any],

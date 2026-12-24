@@ -838,6 +838,7 @@ class Qwen3OmniMoeForConditionalGeneration(
         """
 
         # ========== Stage 1: Thinker ==========
+        # [学习] 请求第 4.6 步: Thinker 算一轮. 除了下一个字, 还留下中间结果给 Talker
         if self.model_stage == "thinker":
             thinker_dev = self._module_device(self.thinker)
 
@@ -885,6 +886,7 @@ class Qwen3OmniMoeForConditionalGeneration(
 
             # Run talker forward
             with torch.inference_mode():
+                # [学习] 请求第 8.3 步: Talker 算一轮, 得出这一帧的第 1 个编码
                 talker_hidden = self.talker.forward(
                     input_ids=input_ids,
                     positions=positions,
@@ -1135,6 +1137,7 @@ class Qwen3OmniMoeForConditionalGeneration(
 
     # ==================== Audio Generation ====================
 
+    # [学习] 请求第 9.1 步: 把编码变成能播放的声音
     def generate_audio(
         self,
         code: torch.Tensor,
@@ -1310,6 +1313,7 @@ class Qwen3OmniMoeForConditionalGeneration(
 
         return finalize
 
+    # [学习] 请求第 8.2 步: 把 Thinker 传来的内容变成 Talker 的输入
     def talker_preprocess(self, input_ids: torch.Tensor, input_embeds: torch.Tensor, **info_dict: dict):
         """
         Preprocess talker embeds. Noted that we set the MTP here.
@@ -1358,6 +1362,7 @@ class Qwen3OmniMoeForConditionalGeneration(
         update_dict.setdefault("meta", {})["num_processed_tokens"] = meta.get("num_processed_tokens", 0) + span_len
         return input_ids, input_embeds, update_dict
 
+    # [学习] 请求第 8.4 步: 用一个小网络, 补上这一帧剩下的 15 个编码
     def talker_mtp(
         self,
         input_ids: torch.Tensor,
@@ -1753,6 +1758,7 @@ class Qwen3OmniMoeForConditionalGeneration(
         update_dict.setdefault("embed", {})["decode"] = None
         return self.talker.text_projection(thinker_embed).to(device)
 
+    # [学习] 传数据第 8.3 步: 从收到的字里取最早的一个. 一个都没有, 就当作话说完了
     def _next_thinker_decode_text_step(
         self,
         pending: torch.Tensor | None,

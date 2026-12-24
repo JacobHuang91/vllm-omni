@@ -125,6 +125,7 @@ def _release_runner_shm_resources(worker: Any, request_ids: list[str]) -> int:
     return 0 if release is None else release(request_ids)
 
 
+# [学习] 启动时把后台线程和调度器接起来: 数据一到, 信号直接放进调度器的信箱
 def _bind_native_data_plane_ready_sink(model_executor: Any, scheduler: Any, input_queue: Any = None) -> bool:
     """Bind the TP1 in-process runner control plane directly to its scheduler."""
     if not isinstance(model_executor, UniProcExecutor):

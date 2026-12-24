@@ -1587,6 +1587,7 @@ class OmniARScheduler(OmniSchedulerMixin, VLLMScheduler):
             elif step.solo:
                 self._isolation_drain_stalled = False
 
+    # [学习] 请求第 4.2 步 (Thinker), 第 7.1 步 (Talker): 挑出这一轮要算的请求
     def schedule(self, throttle_prefills: bool = False) -> SchedulerOutput:
         # Remove FINISHED_ABORTED requests before the upstream scheduler sees
         # them. Upstream vllm raises RuntimeError on this status; omni allows

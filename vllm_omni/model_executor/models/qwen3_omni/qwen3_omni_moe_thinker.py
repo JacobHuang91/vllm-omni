@@ -1175,6 +1175,7 @@ class Qwen3OmniMoeThinkerMultiModalProcessor(
 
 
 class Qwen3OmniMoeConditionalGenerationMixin(Qwen2_5OmniConditionalGenerationMixin):
+    # [学习] 请求第 4.4 步: 音频编码器. 频谱变成向量, 1 秒声音得到 13 个. 只在读你的话时用
     def _process_audio_input(
         self,
         audio_input: Qwen2_5OmniAudioFeatureInputs,
@@ -1456,6 +1457,7 @@ class Qwen3OmniMoeThinkerForConditionalGeneration(
                 multimodal_embeddings += tuple(audio_embeddings)
         return multimodal_embeddings
 
+    # [学习] 请求第 4.5 步: 用声音的向量换掉占位, 和文字的向量排成一串
     def embed_input_ids(
         self,
         input_ids: torch.Tensor,
